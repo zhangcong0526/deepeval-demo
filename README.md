@@ -139,3 +139,13 @@ uv run deepeval test run tests/test_tracing_multiturn.py
 | 报错 `AuthenticationError` / `401` | `.env` 中的 `DEEPSEEK_API_KEY` 未填、填错或已吊销。 | 检查 `.env` 文件名是否在根目录（不要多出 `.txt` 后缀），确认 Key 有效且有余额。 |
 | 没看到 `Langfuse 已同步 7 条评测记录与打分` | `.env` 中未取消注释 Langfuse 的 3 行配置，或 `LANGFUSE_BASE_URL` 地区不匹配。 | 检查 `.env` 中 `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` / `LANGFUSE_BASE_URL` 是否已取消 `#` 注释。 |
 | 提示 `uv` 不是内部或外部命令 | 安装 `uv` 后未重启终端，环境变量未刷新。 | 关闭当前 PowerShell 窗口重新打开即可。 |
+
+---
+
+## 四、目录整洁与文件忽略说明
+
+1. **Git 提交忽略（`.gitignore`）**
+   项目已自动忽略 `.env`（防止泄露 API Key）、`.venv/`（虚拟环境）、`reports/`（本地生成的报告）、`.deepeval/` 与 `__pycache__/`，执行 `git add .` 时不会把密钥和缓存提交到仓库。
+2. **编辑器侧边栏隐藏与源码跳转（`.vscode/settings.json`）**
+   - 已默认绑定 `.venv/Scripts/python.exe` 并开启源码解析，在代码中按 **`Ctrl + 左键`**（或 **`F12`**）即可直接跳进 `deepeval` / `langfuse` 及 `src/` 业务源码；
+   - 已通过 `files.exclude` 自动隐藏 `__pycache__`、`*.pyc`、`.pytest_cache`、`.deepeval` 缓存目录；如需在侧边栏隐藏更多文件，直接在 `.vscode/settings.json` 的 `files.exclude` 中追加 `"目录或匹配规则": true` 即可。
