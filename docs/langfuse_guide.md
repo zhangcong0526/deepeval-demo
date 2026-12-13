@@ -15,22 +15,15 @@
 
 ```mermaid
 sequenceDiagram
-    participant P as Pytest 测试用例
-    participant A as Mock Agent (@langfuse_observe)
-    participant T as 业务工具 (@langfuse_observe)
-    participant D as DeepEval + DeepSeek裁判
-    participant L as Langfuse 服务端 (Cloud / 内网 Docker)
+    participant A as 测试用例与 Agent
+    participant D as DeepEval 裁判
+    participant L as Langfuse 看板
 
-    P->>A: 1. 调用 run_booking_agent(user_input)
-    A->>L: 2. 开启父 Span (as_type="agent")，自动生成唯一 trace_id
-    A->>A: 3. register_current_trace() 把 trace_id 绑定到当前用例名
-    A->>T: 4. 调用 check_technician_slot() 与 create_appointment()
-    T->>L: 5. 自动嵌套上报子 Span (as_type="tool")，记录入参/出参/耗时
-    A-->>P: 6. 返回 actual_output 与 tools_called
-    P->>D: 7. assert_test() 计算 ToolCorrectness / TaskCompletion 分数与中文理由
-    D-->>P: 8. 返回 score + reason
-    P->>L: 9. pytest_sessionfinish 按 trace_id 调用 create_score() 挂回分数
-    P->>L: 10. client.flush() 强刷后台异步队列，确保进程退出前数据不丢
+    A->>L: 1. 上报父 Span (Agent) 与子 Span (工具)，生成 trace_id
+    A->>D: 2. 把回复与工具轨迹交给 DeepEval 打分
+    D-->>A: 3. 返回 0~1 分数与中文裁判理由
+    A->>L: 4. 按 trace_id 调用 create_score() 挂回分数
+    A->>L: 5. 调用 flush() 强刷队列防丢数
 ```
 
 ---
