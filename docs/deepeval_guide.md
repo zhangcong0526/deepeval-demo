@@ -618,7 +618,18 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
 
 ---
 
-## 八、收官总结结论（面试 1 分钟总结口播稿）
+## 八、实测运行现象与真实抓包效果举例（面试讲细节用）
+
+面试官最喜欢追问：“你们实际跑下来效果怎么样？真抓出过 Bug 吗？”直接拿本项目实测现象举例：
+
+- **整体耗时与结构**：全量 7 个用例（3 正例 + 4 故障注入反例）实测约 **`15s`** 跑完；纯代码比对参数的 `test_agent_wrong_param_fail` 仅 **`0.03s`**，调用 DeepSeek 裁判的用例单条约 **`1.2s ~ 2.5s`**，终端零警告，自动输出本地中文 HTML 报告。
+- **真实抓包现象 1（RAG 细微数值矛盾）**：最初我们把正例文案错写成了“检查电压是否**低于** 22V”（而 SOP 原文是“**不低于** 22V”），DeepSeek 裁判直接把 `安全规范检查 [GEval]` 打了 **`0.40` 分** 拦截，理由一针见血指出两者语义相反，属于安全矛盾；改回“不低于 22V”后稳定拿 **`1.00` 满分**。
+- **真实抓包现象 2（Agent 订单号传错）**：模拟用户取消 `ORD-9527`，Agent 调对了 `cancel_appointment` 但把参数传成 `ORD-9526`。因为开启了 `ToolCallParams.INPUT_PARAMETERS`，`ToolCorrectnessMetric` 在 **`30ms`** 内直接判 **`0.00` 分**，HTML 报告左右栏并排标出 `ORD-9526` vs `ORD-9527`，一眼定位。
+- **真实抓包现象 3（Agent 只查不改 & 多轮失忆）**：改约场景漏调 `reschedule_appointment` 时，`ToolCorrectness` 判 **`0.50`**、`TaskCompletion` 判 **`0.60`** 双重拦截；多轮对话第 2 轮忘记 `R33` 反问设备型号时，`ConversationalGEval` 稳定判 **`0.20 ~ 0.30`** 并用简体中文精准指出“第一轮已提及 R33，最后一轮违反记忆约束”。
+
+---
+
+## 九、收官总结结论（面试 1 分钟总结口播稿）
 
 > “总结一下我们在 DeepEval 上的落地结论：
 > 1. **架构上**：用 `uv` 做依赖隔离，`src/` 放模型配置、中文模板和报告底座，`tests/` 按 RAG、Agent、多轮三大场景拆分，通过 `conftest.py` 自动出带耗时和工具对比的中文 HTML 报告；

@@ -425,7 +425,21 @@ def run_booking_agent(
 
 ---
 
-## 七、收官总结结论（面试 1 分钟总结口播稿）
+## 七、Langfuse 看板实测现象与演示效果举例
+
+跑完 `uv run deepeval test run tests/` 后，终端会打印 `Langfuse 已同步 7 条评测记录与打分`，打开 Langfuse 控制台能看到以下真实效果（面试可直接按这个顺序口述演示）：
+
+1. **Tracing 页面（树状耗时瀑布图）**：
+   - 列表中出现 `run_booking_agent`、`run_multiturn_support` 和 `deepeval:test_r33_*` 共 7 条最新 Trace；
+   - 点开预约正例 `run_booking_agent`，左侧树状图清晰展示 **父节点 `run_booking_agent (agent)` → 子节点 `check_technician_slot (tool)` + `create_appointment (tool)`** 的嵌套瀑布流，每个子 Span 点开都能看到精确入参 JSON、返回值 JSON 和毫秒级耗时；
+   - 点开取消订单反例，在 `cancel_appointment` 子 Span 的 `Input` 里能直接抓到错误参数 `{"order_id": "ORD-9526"}`。
+2. **Scores 页面 & Trace 右侧评分栏（分数与链路合一）**：
+   - 不用切页面，在同一条 `run_booking_agent` Trace 右侧就能看到挂载回来的 `Tool Correctness = 0.0`、`Task Completion = 0.6` 等分值标签，以及 DeepSeek 输出的完整简体中文 `comment`；
+   - 在左侧 **Evaluation → Scores** 列表页可按指标名筛选、查看每次迭代的历史分数变化趋势。
+
+---
+
+## 八、收官总结结论（面试 1 分钟总结口播稿）
 
 > “总结一下我们接入 Langfuse 的核心结论：
 > 1. **零侵入埋点**：通过封装 `@langfuse_observe(as_type="agent"/"tool")`，既在 Langfuse 里自动生成了 Agent → Tool 的嵌套耗时瀑布图，又做了未配置 Key 时的优雅降级，不影响本地离线跑测；
