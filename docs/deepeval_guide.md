@@ -64,12 +64,12 @@ flowchart LR
     DE --> M5["5. 追踪与报告集成"]
 
     M1 --> M1a["单轮 LLMTestCase / 多轮 ConversationalTestCase"]
-    M2 --> M2a["RAG: Faithfulness / Precision / Recall"]
-    M2 --> M2b["Agent: ToolCorrectness / TaskCompletion"]
-    M2 --> M2c["多轮与自定义: TurnRelevancy / GEval"]
-    M3 --> M3a["assert_test (CI 门禁) / evaluate (批量跑数)"]
-    M4 --> M4a["EvaluationDataset / Synthesizer"]
-    M5 --> M5a["@observe / conftest.py / Langfuse"]
+    M2 --> M2a["RAG: 忠实度 Faithfulness / 精确度 Precision / 召回率 Recall"]
+    M2 --> M2b["Agent: 工具校验 ToolCorrectness / 任务完成 TaskCompletion"]
+    M2 --> M2c["多轮与自定义: 相关性 TurnRelevancy / 自定义规则 GEval"]
+    M3 --> M3a["单测门禁 assert_test / 离线批量跑数 evaluate"]
+    M4 --> M4a["回归测试集 EvaluationDataset / 自动出题 Synthesizer"]
+    M5 --> M5a["链路埋点 @observe / 自动报告 conftest.py / 看板 Langfuse"]
 ```
 
 ### 一句话区分 `assert_test()` 和 `evaluate()`

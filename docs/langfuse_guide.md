@@ -67,10 +67,10 @@ flowchart LR
     LF --> P3["3. Context / Prompt 管理"]
     LF --> P4["4. Dashboards 监控看板"]
 
-    P1 --> P1a["Tracing (瀑布图) / Sessions / Users"]
-    P2 --> P2a["Scores / Datasets / Experiments / Human Annotation"]
-    P3 --> P3a["Prompts 版本管理 / Playground 调试"]
-    P4 --> P4a["Agent Dashboard / Cost & Latency"]
+    P1 --> P1a["瀑布图 Tracing / 多轮会话 Sessions / 用户统计 Users"]
+    P2 --> P2a["打分 Scores / 测试集 Datasets / 对比实验 Experiments / 人工标注 Human Annotation"]
+    P3 --> P3a["提示词版本 Prompts / 在线调试沙盒 Playground"]
+    P4 --> P4a["工具监控 Agent Dashboard / 费用与延迟 Cost & Latency"]
 ```
 
 ### AI 测试工程师视角：左侧菜单三档优先级速查
