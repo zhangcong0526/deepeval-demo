@@ -499,3 +499,17 @@ Trace: run_booking_agent  (trace_id: 9f4a...c1e2)
 > 1. **零侵入埋点**：通过封装 `@langfuse_observe(as_type="agent"/"tool")`，既在 Langfuse 里自动生成了 Agent → Tool 的嵌套耗时瀑布图，又做了未配置 Key 时的优雅降级，不影响本地离线跑测；
 > 2. **打分精准回挂**：通过 `get_current_trace_id()` + `create_score()` 把 DeepEval 算出的分值和中文理由直接贴回同一条瀑布图 Trace，末尾用 `flush()` 保证短脚本不丢数；
 > 3. **可演示、可落地**：面试演示时 30 秒就能在 Tracing 看清工具入参 Bug 瀑布图、在 Scores 看清指标全局表现；上生产时改一行 `LANGFUSE_BASE_URL` 即可无缝切换企业内网私有化部署。”
+
+---
+
+## 九、面试必背速记卡（每章一句话，考前 30 秒扫一遍）
+
+| 章节 | 面试必须记住的核心一句话 |
+| :--- | :--- |
+| **第一章（定位）** | DeepEval 是“阅卷老师”（离线门禁），Langfuse 是“行车记录仪 + 成绩单”（全链路可观测与历史看板），两者互补且 Langfuse 支持内网私有化。 |
+| **第二章（平台基本盘）** | AI 测试重点盯 4 块：**Tracing/Scores**（排错看分）、**Datasets/Experiments**（版本 A/B 回归）、**Human annotation**（人工校准裁判）、**Evaluators**（线上抽检）。 |
+| **第三章（数据模型）** | 一次请求 = 1 条 `Trace`（`trace_id`），内部嵌套多个 `Span`（步骤）和 `Generation`（LLM 计费节点），评估结果作为 `Score` 贴在 `trace_id` 上。 |
+| **第四章（接入与版本）** | `.env` 只需 3 行：`LANGFUSE_PUBLIC_KEY`、`LANGFUSE_SECRET_KEY`、`LANGFUSE_BASE_URL`（v5 已废弃旧版 `LANGFUSE_HOST` 和 `client.trace()`）。 |
+| **第五章（核心 API）** | 父子函数加 `@observe(as_type="agent"/"tool")` 自动画瀑布图；`get_current_trace_id()` 登记流水号；`create_score()` 挂回分数；短脚本末尾**必调 `flush()`** 防丢数。 |
+| **第六章（高频追问）** | 异步队列上报不拖慢线上接口；MIT 开源可 Docker/K8s 内网部署；线上闭环 = 录 Trace → 离线 DeepEval 打分回传 → Bad Case 进 Golden Dataset。 |
+| **第七章（实测演示）** | 30 秒演示路径：Tracing 展开 `run_booking_agent` 瀑布图看错单号 `ORD-9526` 入参，右侧直接看回挂的 DeepEval 中文打分与理由。 |

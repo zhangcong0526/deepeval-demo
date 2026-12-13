@@ -744,3 +744,18 @@ Langfuse 已同步 7 条评测记录与打分
 > 1. **架构上**：用 `uv` 做依赖隔离，`src/` 放模型配置、中文模板和报告底座，`tests/` 按 RAG、Agent、多轮三大场景拆分，通过 `conftest.py` 自动出带耗时和工具对比的中文 HTML 报告；
 > 2. **方法论上**：坚持 **80% 硬断言（工具名/入参精确比对）+ 20% LLM 裁判（DeepSeek + 中文模板重写）**，既保证精准抓 Bug，又控制了成本和波动；
 > 3. **工程闭环上**：本地 `deepeval test run` 做 CI 门禁，失败直接拦截合并，同时把结果异步同步到 Langfuse 看板做长期追踪。”
+
+---
+
+## 十、面试必背速记卡（每章一句话，考前 30 秒扫一遍）
+
+| 章节 | 面试必须记住的核心一句话 |
+| :--- | :--- |
+| **第一章（定位）** | DeepEval 是**大模型界的 Pytest**，核心范式是 **LLM-as-a-Judge**，低于 `threshold` 直接抛异常拦截 CI 发布。 |
+| **第二章（基本盘）** | 5 大模块记全：单/多轮 TestCase、40+ Metrics、`assert_test`（门禁）vs `evaluate`（批量）、Dataset/Synthesizer、`@observe` 追踪。 |
+| **第三章（接国产模型）** | 用 `LocalModel` + `base_url` 接任何兼容 OpenAI 协议的国产模型（DeepSeek/千问/vLLM），`get_settings()` 自动加载 `.env`，默认 `temperature=0.0` 控随机性。 |
+| **第四章（中文化）** | 绝不改源码、不用网页翻译；继承 `<Metric>Template` **只重写最后一步 `generate_reason` / `generate_verdict`**，算分稳、理由全中文。 |
+| **第五章（三大场景）** | RAG 测 `Faithfulness`（QAG 拆事实逐句核对）+ `GEval`（安全红线）；Agent 必加 **`ToolCallParams.INPUT_PARAMETERS`** 抓参数错位 + `TaskCompletion` 抓只查不改；多轮用 `ConversationalTestCase` + `TurnRelevancy` + `ConversationalGEval`。 |
+| **第六章（自动报告）** | `conftest.py` 的 `pytest_sessionfinish` 自动捞内存结果，生成带耗时与工具入参对比的单文件中文 HTML，同时同步 Langfuse。 |
+| **第七章（高频对比）** | 波动治理靠 **80% 硬断言 + 20% 软裁判**；数据不出域弃用海外 Confident AI；**纯离线刷 RAG 看 Ragas，全场景 CI 门禁选 DeepEval**。 |
+| **第八章（实测数据）** | 全量 7 用例约 `15s`、参数硬比对仅 `30ms`；真实抓出过“低于 vs 不低于 22V”安全矛盾、`ORD-9526` 错单号与多轮失忆。 |
