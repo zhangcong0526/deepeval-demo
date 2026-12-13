@@ -272,6 +272,19 @@ def push_result_to_langfuse(result: TestResult) -> Optional[str]:
     return trace_id
 ```
 
+#### 运行验证控制台打印效果（未配 Key 降级 vs 已配 Key 同步）
+
+```text
+# 1. 未在 .env 配置 Langfuse Key 时（静默降级，不报错、不阻断测试）：
+$ uv run python -c "from deepeval_demo.langfuse_bridge import is_langfuse_configured; print('Langfuse 已启用:', is_langfuse_configured())"
+Langfuse 已启用: False
+
+# 2. 已在 .env 配好 Key 并跑完 tests/ 后（自动回挂分数并强刷队列）：
+Running teardown with pytest sessionfinish...
+HTML 报告已自动生成：D:\AICode\deepeval-demo\reports\eval_report.html
+Langfuse 已同步 7 条评测记录与打分
+```
+
 ---
 
 ### 2. Agent 嵌套子 Span 埋点完整代码（`src/deepeval_demo/mock_agent.py`）

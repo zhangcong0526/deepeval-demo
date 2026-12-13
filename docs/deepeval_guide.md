@@ -215,6 +215,16 @@ class ChineseTurnRelevancyTemplate(TurnRelevancyTemplate):
         )
 ```
 
+### 运行后控制台真实打印对比（中文化前 vs 中文化后）
+
+```text
+# 改造前（DeepEval 默认英文模板）：
+reason=The score is 0.00 because the actual output claims no power-off is needed and that the main control board should be replaced directly...
+
+# 改造后（注入 ChineseFaithfulnessTemplate）：
+reason=得分为0.00，因为检索上下文明确指出操作员必须先关闭并重启充电桩，而实际输出却声称无需断电并直接更换主控板，两者直接矛盾。
+```
+
 > **面试口播话术**：“为了适配国内团队看报告，我没有暴力翻译整个 Prompt（容易破坏 DeepEval 原本的 JSON Schema 输出稳定性），而是利用 DeepEval 暴露的 `evaluation_template` 扩展点，继承 `FaithfulnessTemplate` 只重写 `generate_reason` 方法，在不影响算分准确度的前提下实现了全中文裁判理由。”
 
 ---
