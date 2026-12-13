@@ -8,6 +8,7 @@ from deepeval.test_run.cache import global_test_run_cache_manager
 
 from deepeval_demo.langfuse_bridge import push_result_to_langfuse
 from deepeval_demo.report import generate_html_report
+from deepeval_demo.templates import localize_tool_correctness_reason
 
 # 避免 Windows 下缺少 pywin32 时 portalocker 写磁盘缓存报错
 global_test_run_cache_manager.cache_test_case = lambda *args, **kwargs: None
@@ -53,6 +54,9 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     results: List[TestResult] = []
     tools_by_case: Dict[str, Tuple[Any, Any]] = {}
     for case in test_run.test_cases or []:
+        for metric in case.metrics_data or []:
+            if metric.name == "Tool Correctness":
+                metric.reason = localize_tool_correctness_reason(metric.reason)
         if case.tools_called or case.expected_tools:
             tools_by_case[case.name] = (case.tools_called, case.expected_tools)
         results.append(
