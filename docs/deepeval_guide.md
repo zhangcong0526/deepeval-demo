@@ -133,6 +133,8 @@ DeepEval 的内置指标（如 `FaithfulnessMetric`、`TaskCompletionMetric`）�
 **千万别去改第三方库源码，也别在报告里调浏览器翻译！**
 正确工程做法：**继承 DeepEval 的 `<Metric>Template` 类，只重写生成 `reason` 的那一个静态方法，通过 `evaluation_template=` 参数注入**。
 
+> **大白话比喻**：说白了就是——**算分公式原封不动照抄官方的，只在最后“老师写评语”那一步贴张纸条写上“请用简体中文写评语”**。这样既不用魔改官方源码，也绝不会把原本的算分逻辑搞乱。
+
 ### 完整代码（`src/deepeval_demo/templates.py`）
 
 ```python
@@ -558,6 +560,8 @@ FAILED tests/test_tracing_multiturn.py::test_multiturn_forget_context_fail - Ass
 
 很多小白奇怪：“测试文件里根本没 `import conftest`，它怎么生效的？”
 答案：**`conftest.py` 是 Pytest 的约定钩子文件**。运行 `uv run deepeval test run tests/` 时，Pytest 会自动加载 `tests/conftest.py` 并在所有测试结束时自动调用 `pytest_sessionfinish`。
+
+> **大白话比喻**：你就把 `conftest.py` 当成考场的**“自动收卷机”**——你在每份考卷（测试文件）里根本不用提它；只要考铃一响（全部测试跑完），它就会自动把每条用例的耗时、得分、工具调用记录全部收上来，一键印成中文 HTML 体检报告并抄送给 Langfuse。
 
 ### 完整代码（`tests/conftest.py`）
 

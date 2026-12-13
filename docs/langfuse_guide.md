@@ -119,7 +119,7 @@ LANGFUSE_SECRET_KEY=sk-lf-你的私钥
 LANGFUSE_BASE_URL=https://cloud.langfuse.com
 ```
 
-> **版本避坑提醒（面试加分！）**：Langfuse SDK **v5** 底层全面转向了 OpenTelemetry：
+> **版本避坑提醒（面试加分！）**：Langfuse SDK **v5** 底层全面转向了 OpenTelemetry（行业通用的链路追踪标准，不用管底层细节，你只要知道它能让父函数自动记住自己调过哪些子函数、自动画瀑布图就行）：
 > - 环境变量从旧版 `LANGFUSE_HOST` 统一为 `LANGFUSE_BASE_URL`；
 > - 写法从旧版 `client.trace()` / v3 的 `start_as_current_span()` 升级为 `client.start_as_current_observation(as_type="span", ...)` 和 `client.score_current_trace(...)`。
 
@@ -131,7 +131,9 @@ LANGFUSE_BASE_URL=https://cloud.langfuse.com
 
 ### 1. 桥接层完整代码（`src/deepeval_demo/langfuse_bridge.py`）
 
-这段代码干了 3 件非常漂亮的工程设计：
+> **大白话开场**：别被这 90 行代码吓到，它干的事特别简单——① **没配钥匙（Key）就安静跳过不报错**；② **Agent 跑完把运单号（`trace_id`）记在小本本上**；③ **等 DeepEval 批完卷子，按运单号把分数和中文评语贴回去，最后喊一声 `flush()` 确保快递全发出去**。
+
+对应到代码里的 3 个工程设计：
 1. **优雅降级**：没装 `langfuse` 或没配 Key 时自动空转，绝不阻断本地测试；
 2. **`trace_id` 精准绑定**：把 Agent 运行时产生的 `trace_id` 记下来，等 DeepEval 算完分再挂回同一条瀑布图；
 3. **双模式兜底 + `flush()`**：有嵌套 Trace 就直接 `create_score` 挂载；纯 RAG 用例没走 Agent，就自动新建一条 Trace 再打分；最后强刷队列防丢数。
