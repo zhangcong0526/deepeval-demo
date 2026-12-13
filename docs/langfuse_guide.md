@@ -35,6 +35,26 @@ sequenceDiagram
 
 ---
 
+### 高频英文术语大白话对照表（先扫一眼，后面代码零障碍）
+
+| 英文术语 / API | 中文大白话解释 | 一句话记住干嘛用的 |
+| :--- | :--- | :--- |
+| `Trace` / `trace_id` | **整次请求链路 / 唯一流水号** | 一次完整用户请求的总运单号，用来把所有子步骤和打分绑在一起 |
+| `Span` / `Observation` | **单个执行步骤节点** | 请求里的某一步（如 Agent 入口、调某个工具、查知识库），父子嵌套形成耗时瀑布图 |
+| `Generation` | **大模型生成节点** | 专门记录调用 LLM API 的节点，除了耗时还能自动统计 Token 和费用 |
+| `Score` | **评估打分标签** | 贴在某条 Trace 上的成绩（指标名 `name` + 得分 `value` + 中文理由 `comment`） |
+| `@observe(as_type=...)` | **自动埋点装饰器** | 加在函数头上就能自动记录入参、出参、耗时和父子嵌套关系；`as_type` 标明是 `agent` 还是 `tool` |
+| `get_client()` | **获取 Langfuse 客户端** | Langfuse SDK v5 的统一入口，自动读取 `.env` 里的三个环境变量 |
+| `get_current_trace_id()` | **拿当前活跃流水号** | 在 Agent 运行期间取出当前瀑布图的 `trace_id`，方便测试完回挂分数 |
+| `create_score()` | **按流水号挂回分数** | 把 DeepEval 事后算出的分数和理由，精准贴回之前那条瀑布图 Trace |
+| `start_as_current_observation()` | **手动开启一段 Span** | 没有 `@observe` 装饰器时（如纯 RAG 用例），用 `with` 语句手动建一条 Trace |
+| `score_current_trace()` | **给当前 Trace 打分** | 在 `with` 块内部直接给当前正在记录的 Trace 贴分数 |
+| `flush()` | **强刷后台上报队列** | Pytest 结束前必调！把内存异步队列里的最后几条 Trace/Score 立刻发出去防丢数 |
+| `Datasets` / `Experiments` | **黄金测试集 / 版本对比实验** | 存线上 Bad Case 并对 Prompt v1/v2 做 A/B 回归对比 |
+| `Human annotation` | **人工标注队列** | 测试/业务人工抽检打分，用来校准 LLM 裁判本身准不准 |
+
+---
+
 ## 二、Langfuse 平台基本盘全景图（面试必知）
 
 打开 Langfuse 左侧菜单栏，其实就围绕 **4 大支柱** 运转，面试官问“你们用 Langfuse 都看什么”，按这 4 块答滴水不漏：
@@ -389,6 +409,36 @@ def run_booking_agent(
 
     update_current_span(input=user_input, output=output)
     return AgentRunResult(actual_output=output, tools_called=tools_called)
+```
+
+### 运行后控制台日志与 Langfuse 上报结构效果
+
+执行 `uv run deepeval test run tests/` 后，控制台真实打印如下：
+
+```text
+.FF.F.F
+Running teardown with pytest sessionfinish...
+
+HTML 报告已自动生成：D:\AICode\deepeval-demo\reports\eval_report.html
+Langfuse 已同步 7 条评测记录与打分
+
+✓ Evaluation completed 🎉! (time taken: 15.01s | token cost: None)
+» Test Results (7 total tests):
+   » Pass Rate: 42.86% | Passed: 3 | Failed: 4
+```
+
+同期上报到 Langfuse 看板的单条嵌套 Trace 结构示意（以 `test_agent_wrong_param_fail` 为例）：
+
+```text
+Trace: run_booking_agent  (trace_id: 9f4a...c1e2)
+├── [agent] run_booking_agent
+│   ├── Input:  "帮我取消订单 ORD-9527 的上门预约。"
+│   ├── Output: "已为您取消订单 ORD-9527 的上门预约。"
+│   └── [tool] cancel_appointment  (耗时: 1ms)
+│       ├── Input:  {"order_id": "ORD-9526"}   <-- 一眼看出传错了订单号！
+│       └── Output: {"status": "cancelled", "order_id": "ORD-9526"}
+└── Scores (DeepEval 回挂):
+    └── Tool Correctness = 0.00  (comment: 工具入参不匹配 ORD-9526 != ORD-9527)
 ```
 
 ---

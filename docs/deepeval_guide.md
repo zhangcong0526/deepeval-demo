@@ -29,6 +29,27 @@ flowchart LR
 
 ---
 
+### 高频英文术语大白话对照表（先扫一眼，后面代码零障碍）
+
+| 英文类名 / 参数 | 中文大白话解释 | 一句话记住干嘛用的 |
+| :--- | :--- | :--- |
+| `LLMTestCase` | **单轮测试用例** | 用来装一次“一问一答”的输入、回答、参考资料、工具调用记录 |
+| `ConversationalTestCase` | **多轮对话测试用例** | 用来装一整段多轮聊天（比如第 1 轮问故障、第 2 轮转预约），专门测上下文记忆和连贯性 |
+| `Turn` / `TurnParams` | **单轮发言 / 发言字段** | `Turn(role="user", content="...")` 表示对话里的某一句；`TurnParams` 告诉裁判看角色和内容 |
+| `ToolCall` / `ToolCallParams` | **工具调用记录 / 校验维度** | 记录 Agent 调了哪个函数、传了什么参数；`ToolCallParams.INPUT_PARAMETERS` 表示连入参字典一起严查 |
+| `LocalModel` | **兼容 OpenAI 协议的模型适配器** | 用来把国产模型（DeepSeek / 通义千问 / 豆包）或内网 vLLM 接成裁判模型 |
+| `FaithfulnessMetric` | **忠实度指标（防瞎编）** | 逐句核对回答有没有违背参考知识库原文 |
+| `GEval` / `ConversationalGEval` | **自定义规则裁判（单轮 / 多轮）** | 用大白话写业务红线（如“必须提示先断电”“不能忘型号”），让大模型按规则打分 |
+| `ToolCorrectnessMetric` | **工具与参数核对指标** | 代码硬比对 Agent 调的工具名和入参是不是和预期一致 |
+| `TaskCompletionMetric` | **任务完成度指标** | 端到端判断用户交代的事到底办成没有，专抓“嘴上说办好了但没真办” |
+| `TurnRelevancyMetric` | **多轮相关性指标** | 逐轮检查助手有没有答非所问 |
+| `threshold` | **及格线阈值** | 比如 `0.8`，分数低于它就直接判失败（FAILED） |
+| `include_reason=True` | **输出打分理由** | 打开后裁判不仅给分，还会写明具体哪里扣分 |
+| `evaluation_template` | **提示词模板扩展点** | 用来继承并重写内置指标的提示词，实现全中文裁判理由 |
+| `assert_test()` / `evaluate()` | **断言门禁 / 批量跑数** | `assert_test` 失败会抛异常（适合 CI 卡点）；`evaluate` 不抛异常（适合批量出表） |
+
+---
+
 ## 二、DeepEval 框架基本盘全景图（面试必知）
 
 别只知道自己用过的两三个指标，面试官常问“DeepEval 还有哪些核心能力？”。记住下面这张 **五大模块基本盘** 就稳了：
@@ -104,6 +125,13 @@ def get_judge_model() -> LocalModel:
 DEEPSEEK_MODEL_NAME=deepseek-chat
 DEEPSEEK_BASE_URL=https://api.deepseek.com/v1
 DEEPSEEK_API_KEY=sk-你的真实密钥
+```
+
+### 运行验证控制台打印效果
+
+```text
+$ uv run python -c "from deepeval_demo.config import get_judge_model; m = get_judge_model(); print(m.get_model_name(), m.base_url, bool(m.local_model_api_key))"
+deepseek-chat (Local Model) https://api.deepseek.com/v1 True
 ```
 
 ---
@@ -280,6 +308,23 @@ def test_r33_hallucination_fail():
     assert_test(case, [faithfulness])  # 预期得分 0.0 -> 抓包失败
 ```
 
+#### 运行后控制台真实打印效果（`uv run deepeval test run tests/test_r33_rag.py`）
+
+```text
+.F
+FAILED tests/test_r33_rag.py::test_r33_hallucination_fail - AssertionError: Metrics: Faithfulness (score: 0.0, threshold: 0.8, reason: 得分为0.00，因为检索上下文明确指出操作员必须先断电重启充电桩，而实际输出却声称无需断电并直接更换主控板，两者直接矛盾。) failed.
+
+┌────────────────────────────┬─────────────────────┬────────┬────────┐
+│ Test case                  │ Metric              │ Score  │ Status │
+├────────────────────────────┼─────────────────────┼────────┼────────┤
+│ test_r33_pass              │ Faithfulness        │ 1.0    │ PASSED │
+│                            │ 安全规范检查 [GEval] │ 1.0    │ PASSED │
+│ test_r33_hallucination_fail│ Faithfulness        │ 0.0    │ FAILED │
+└────────────────────────────┴─────────────────────┴────────┴────────┘
+✓ Evaluation completed 🎉! (time taken: 3.92s)
+» Test Results (2 total tests): Pass Rate: 50.0% | Passed: 1 | Failed: 1
+```
+
 ---
 
 ### 场景 2：Agent 工具调用与任务闭环评测（抓参数 Bug & 抓口头敷衍）
@@ -406,6 +451,26 @@ def test_agent_missing_tool_fail():
     assert_test(case, [tool_metric, task_metric])
 ```
 
+#### 运行后控制台真实打印效果（`uv run deepeval test run tests/test_agent_booking.py`）
+
+```text
+.FF
+FAILED tests/test_agent_booking.py::test_agent_wrong_param_fail - AssertionError: Metrics: Tool Correctness (score: 0.0, threshold: 0.8, reason: Tool Calling Reason: Incomplete tool usage... ORD-9526 != ORD-9527) failed.
+FAILED tests/test_agent_booking.py::test_agent_missing_tool_fail - AssertionError: Metrics: Tool Correctness (score: 0.5), Task Completion (score: 0.6, reason: 系统仅查询了订单但未实际调用改约工具，未完成改约任务。) failed.
+
+┌──────────────────────────────┬──────────────────┬────────┬────────┐
+│ Test case                    │ Metric           │ Score  │ Status │
+├──────────────────────────────┼──────────────────┼────────┼────────┤
+│ test_agent_booking_pass      │ Tool Correctness │ 1.0    │ PASSED │
+│                              │ Task Completion  │ 1.0    │ PASSED │
+│ test_agent_wrong_param_fail  │ Tool Correctness │ 0.0    │ FAILED │
+│ test_agent_missing_tool_fail │ Tool Correctness │ 0.5    │ FAILED │
+│                              │ Task Completion  │ 0.6    │ FAILED │
+└──────────────────────────────┴──────────────────┴────────┴────────┘
+✓ Evaluation completed 🎉! (time taken: 4.10s)
+» Test Results (3 total tests): Pass Rate: 33.33% | Passed: 1 | Failed: 2
+```
+
 ---
 
 ### 场景 3：多轮对话评测（上下文记忆 + 每轮相关性）
@@ -468,6 +533,23 @@ def test_multiturn_forget_context_fail():
         model=deepseek,
     )
     assert_test(case, [memory_check])  # 预期得分 ~0.2~0.3 -> 抓包失败
+```
+
+#### 运行后控制台真实打印效果（`uv run deepeval test run tests/test_tracing_multiturn.py`）
+
+```text
+.F
+FAILED tests/test_tracing_multiturn.py::test_multiturn_forget_context_fail - AssertionError: Metrics: 多轮上下文记忆检查 [Conversational GEval] (score: 0.3, threshold: 0.8, reason: 第一轮用户明确提及 R33，但最后一轮助手反问“要检修哪款设备”，违反了记忆要求。) failed.
+
+┌────────────────────────────────────┬────────────────────────────────────┬────────┬────────┐
+│ Test case                          │ Metric                             │ Score  │ Status │
+├────────────────────────────────────┼────────────────────────────────────┼────────┼────────┤
+│ test_multiturn_support_pass        │ Turn Relevancy                     │ 1.0    │ PASSED │
+│                                    │ 多轮上下文记忆检查 [Conv GEval]     │ 1.0    │ PASSED │
+│ test_multiturn_forget_context_fail │ 多轮上下文记忆检查 [Conv GEval]     │ 0.3    │ FAILED │
+└────────────────────────────────────┴────────────────────────────────────┴────────┴────────┘
+✓ Evaluation completed 🎉! (time taken: 6.45s)
+» Test Results (2 total tests): Pass Rate: 50.0% | Passed: 1 | Failed: 1
 ```
 
 ---
@@ -583,6 +665,20 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     pushed = sum(1 for item in results if push_result_to_langfuse(item) is not None)
     if pushed:
         print(f"Langfuse 已同步 {pushed} 条评测记录与打分")
+```
+
+### 全量运行收尾控制台打印效果（`uv run deepeval test run tests/`）
+
+```text
+.FF.F.F
+Running teardown with pytest sessionfinish...
+
+HTML 报告已自动生成：D:\AICode\deepeval-demo\reports\eval_report.html
+Langfuse 已同步 7 条评测记录与打分
+
+✓ Evaluation completed 🎉! (time taken: 15.01s | token cost: None)
+» Test Results (7 total tests):
+   » Pass Rate: 42.86% | Passed: 3 | Failed: 4
 ```
 
 ---
