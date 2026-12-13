@@ -616,6 +616,19 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
 - **【参考答案】**：两个真实坑：① Windows 缺少 `pywin32` 时 `portalocker` 拿文件共享锁会报警告甚至 `NoneType` 异常，装上 `portalocker[win32]` 并在 `conftest.py` 屏蔽测试磁盘缓存即可彻底清净；② `pytest-asyncio` 会有 loop scope 弃用警告，在 `pyproject.toml` 配 `asyncio_default_fixture_loop_scope = "function"` 消除。
 - **【一句话结论】**：装 `portalocker[win32]` 消 Windows 锁坑，配 `pyproject.toml` 消异步警告。
 
+### Q7：DeepEval 和 Ragas 有什么区别？项目中为什么选 DeepEval 而不是 Ragas？
+
+| 对比维度 | DeepEval | Ragas |
+| :--- | :--- | :--- |
+| **核心定位** | **大模型界的 Pytest**（全栈 LLM 自动化测试与 CI 门禁框架） | **RAG 专项评测框架**（偏数据科学 / 离线批量评估脚本） |
+| **覆盖场景** | **全场景**：RAG + **Agent 工具调用**（`ToolCorrectness`/`TaskCompletion`）+ **多轮对话** + 安全合规 + 自定义 `GEval` | **强项在 RAG**：检索与生成四件套（Faithfulness / Context Precision / Recall / Relevancy）最经典；Agent 与多轮扩展不如 DeepEval 原生完备 |
+| **工程写法** | 原生集成 `Pytest`（`assert_test` + `deepeval test run`），直接当单元测试塞进 CI/CD 拦截发布 | 偏数据集批处理风格（组装 `Dataset` → `evaluate()` → 导出 Pandas DataFrame 统计分析） |
+| **排错可解释性** | **原生自带 `include_reason=True`**，每条打分都给具体理由，且支持重写 `evaluation_template` 实现全中文理由 | 默认偏重输出数值分数矩阵，逐条自然语言排错理由与中文化定制不如 DeepEval 顺手 |
+| **适用团队** | **AI 测试工程师 / QA / 研发做自动化回归门禁** | 算法工程师做离线 RAG 检索调优、批量跑分与数据合成 |
+
+- **【参考答案】**：Ragas 和 DeepEval 都是开源界最主流的 LLM 评测框架，核心区别在**基因和适用场景**：Ragas 出身 RAG 专项评测，特别适合算法同学离线批量刷 RAG 数据集、调优检索召回率；DeepEval 则是冲着“大模型界的 Pytest”设计的，不仅覆盖 RAG，还原生内置了 Agent 工具参数校验、多轮对话记忆和万能 `GEval`，每条打分自带可解释的 `reason`，能无缝接入 `Pytest` + CI/CD 做质量门禁。因为我们的业务是“RAG 排障 + 预约 Agent + 多轮客服”混合场景，且要给测试/业务看中文失败理由，所以选型 DeepEval 更贴合 AI 测试落地。
+- **【一句话结论】**：**纯离线刷 RAG 数据集看 Ragas，做 RAG + Agent + 多轮全场景 CI 自动化门禁选 DeepEval**。
+
 ---
 
 ## 八、实测运行现象与真实抓包效果举例（面试讲细节用）
