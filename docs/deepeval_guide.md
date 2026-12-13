@@ -15,15 +15,15 @@
 ### 端到端评测架构图
 
 ```mermaid
-flowchart LR
-    A["被测对象 (RAG / Agent / 多轮对话)"] --> B["构造 TestCase (单轮 LLMTestCase / 多轮 ConversationalTestCase)"]
-    B --> C["挂载 Metric 指标尺子 (RAG / Agent / 多轮 / 自定义 GEval)"]
-    C --> D["裁判模型 (DeepSeek LocalModel)"]
-    D --> E["输出 0~1 分数 + 中文裁判理由 (reason)"]
+flowchart TD
+    A["1. 被测对象 (RAG / Agent / 多轮对话)"] --> B["2. 构造 TestCase (单轮 / 多轮)"]
+    B --> C["3. 挂载 Metric 指标尺子"]
+    C --> D["4. 裁判模型 (DeepSeek LocalModel)"]
+    D --> E["5. 输出 0~1 分数 + 中文理由"]
     E --> F{"score >= threshold?"}
-    F -- 通过 --> G["Pytest PASSED"]
-    F -- 不通过 --> H["Pytest FAILED 抓包拦截"]
-    G --> I["conftest.py 自动收尾: 生成中文 HTML 报告 + 同步 Langfuse"]
+    F -- "通过" --> G["Pytest PASSED"]
+    F -- "不通过" --> H["Pytest FAILED 抓包拦截"]
+    G --> I["conftest.py 自动收尾: HTML 报告 + 同步 Langfuse"]
     H --> I
 ```
 
@@ -55,31 +55,21 @@ flowchart LR
 别只知道自己用过的两三个指标，面试官常问“DeepEval 还有哪些核心能力？”。记住下面这张 **五大模块基本盘** 就稳了：
 
 ```mermaid
-flowchart TD
+flowchart LR
     DE["DeepEval 核心基本盘"]
-    DE --> M1["1. TestCase 测试用例模型"]
-    DE --> M2["2. Metrics 指标体系 (40+ 内置 + 自定义)"]
+    DE --> M1["1. TestCase 测试用例"]
+    DE --> M2["2. Metrics 指标体系"]
     DE --> M3["3. 运行与断言方式"]
-    DE --> M4["4. 数据集与合成数据"]
-    DE --> M5["5. 链路追踪与集成"]
+    DE --> M4["4. 数据集与合成"]
+    DE --> M5["5. 追踪与报告集成"]
 
-    M1 --> M1a["LLMTestCase (单轮 RAG / Agent)"]
-    M1 --> M1b["ConversationalTestCase + Turn (多轮对话)"]
-
-    M2 --> M2a["RAG 检索与生成: Faithfulness / AnswerRelevancy / ContextualPrecision / ContextualRecall"]
-    M2 --> M2b["Agent 专项: ToolCorrectness / TaskCompletion / ArgumentCorrectness / StepEfficiency"]
-    M2 --> M2c["多轮专项: TurnRelevancy / KnowledgeRetention / RoleAdherence / ConversationCompleteness"]
-    M2 --> M2d["安全合规: Hallucination / Toxicity / Bias / PIILeakage"]
-    M2 --> M2e["万能自定义: GEval / ConversationalGEval / DAGMetric"]
-
-    M3 --> M3a["assert_test() + deepeval test run (CI 门禁，失败抛异常)"]
-    M3 --> M3b["evaluate() (批量跑数，不抛异常，返回结构化结果)"]
-
-    M4 --> M4a["EvaluationDataset + Golden (管理回归测试集)"]
-    M4 --> M4b["Synthesizer (从文档自动合成测试题)"]
-
-    M5 --> M5a["@observe 装饰器 (组件级 Span 追踪)"]
-    M5 --> M5b["Pytest 插件 / 自定义 conftest.py / Langfuse 回传"]
+    M1 --> M1a["单轮 LLMTestCase / 多轮 ConversationalTestCase"]
+    M2 --> M2a["RAG: Faithfulness / Precision / Recall"]
+    M2 --> M2b["Agent: ToolCorrectness / TaskCompletion"]
+    M2 --> M2c["多轮与自定义: TurnRelevancy / GEval"]
+    M3 --> M3a["assert_test (CI 门禁) / evaluate (批量跑数)"]
+    M4 --> M4a["EvaluationDataset / Synthesizer"]
+    M5 --> M5a["@observe / conftest.py / Langfuse"]
 ```
 
 ### 一句话区分 `assert_test()` 和 `evaluate()`
@@ -238,10 +228,10 @@ reason=得分为0.00，因为检索上下文明确指出操作员必须先关闭
 
 #### `FaithfulnessMetric` 内部算分原理（面试必背）
 ```mermaid
-flowchart LR
-    C1["retrieval_context 原文"] --> S1["1. generate_truths 拆出客观事实列表"]
-    C2["actual_output 回答"] --> S2["2. generate_claims 拆出陈述句列表"]
-    S1 --> S3["3. generate_verdicts 逐句核对 YES/NO/IDK"]
+flowchart TD
+    C1["retrieval_context 原文"] --> S1["1. generate_truths 拆出客观事实"]
+    C2["actual_output 回答"] --> S2["2. generate_claims 拆出陈述句"]
+    S1 --> S3["3. generate_verdicts 逐句核对 YES/NO"]
     S2 --> S3
     S3 --> S4["4. 算分 = 无矛盾句数 / 总句数"]
     S4 --> S5["5. generate_reason 输出中文裁判理由"]

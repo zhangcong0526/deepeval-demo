@@ -60,26 +60,17 @@ sequenceDiagram
 打开 Langfuse 左侧菜单栏，其实就围绕 **4 大支柱** 运转，面试官问“你们用 Langfuse 都看什么”，按这 4 块答滴水不漏：
 
 ```mermaid
-flowchart TD
-    LF["Langfuse 四大核心支柱"]
+flowchart LR
+    LF["Langfuse 四大支柱"]
     LF --> P1["1. Observability 可观测性"]
-    LF --> P2["2. Evaluation 评测与打分"]
+    LF --> P2["2. Evaluation 评测打分"]
     LF --> P3["3. Context / Prompt 管理"]
-    LF --> P4["4. Metrics & Dashboards 监控看板"]
+    LF --> P4["4. Dashboards 监控看板"]
 
-    P1 --> P1a["Tracing: 单次请求完整树状瀑布图 (Trace -> Span -> Generation)"]
-    P1 --> P1b["Sessions: 把多轮对话的多次 Trace 串成同一个会话"]
-    P1 --> P1c["Users: 按终端用户维度统计调用量、报错率与费用"]
-
-    P2 --> P2a["Scores: 接收外部框架 (如 DeepEval) 或人工回传的打分与理由"]
-    P2 --> P2b["Datasets & Experiments: 管理回归数据集，对比 v1/v2 Prompt 效果"]
-    P2 --> P2c["Human Annotation / LLM-as-a-Judge: 人工标注队列与在线自动评估"]
-
-    P3 --> P3a["Prompts: 提示词版本管理、灰度发布、不用发代码即可热更新"]
-    P3 --> P3b["Playground: 在线调试不同模型与 Prompt 对比"]
-
-    P4 --> P4a["Agent Dashboard: 自动统计工具调用频次、工具报错率与耗时"]
-    P4 --> P4b["Cost & Latency Dashboard: 监控 Token 消耗金额、P95/P99 首字延迟"]
+    P1 --> P1a["Tracing (瀑布图) / Sessions / Users"]
+    P2 --> P2a["Scores / Datasets / Experiments / Human Annotation"]
+    P3 --> P3a["Prompts 版本管理 / Playground 调试"]
+    P4 --> P4a["Agent Dashboard / Cost & Latency"]
 ```
 
 ### AI 测试工程师视角：左侧菜单三档优先级速查
