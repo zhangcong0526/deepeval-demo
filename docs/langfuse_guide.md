@@ -62,6 +62,17 @@ flowchart TD
     P4 --> P4b["Cost & Latency Dashboard: 监控 Token 消耗金额、P95/P99 首字延迟"]
 ```
 
+### AI 测试工程师视角：左侧菜单三档优先级速查
+
+| 重要度 | 对应菜单 | AI 测试怎么用 / 面试怎么答 |
+| :--- | :--- | :--- |
+| **核心必懂（主战场）** | **Tracing / Scores** | 已实操跑通：看嵌套子 Span 瀑布图、入参/出参、耗时，以及 DeepEval 回传的中文打分 |
+| | **Datasets / Experiments** | **版本回归核心**：把线上 Bad Case 沉淀进 `Datasets`（黄金测试集），用 `Experiments` 并排对比 Prompt v1 vs v2 的分数、耗时与成本，决定能否放行上线 |
+| | **Human annotation** | **校准裁判核心**：用人工标注队列抽检线上 Trace 或争议 Case，做“人机一致性校验”，防止 LLM 裁判本身打分跑偏 |
+| | **Evaluators** | 在线实时抽检（如对线上 10% 流量自动跑规则），与本地 DeepEval（离线 CI 门禁）形成互补 |
+| **了解概念（面试加分）** | **Sessions / Prompts / Playground / Dashboards / Alerts** | `Sessions` 串多轮对话；`Prompts` 核对线上生效版本；`Playground` 复现 Bug；`Dashboards/Alerts` 盯 P95 延迟、Token 费用与异常告警 |
+| **偏研发/运营（不必深挖）** | **Skills / Users / Topics / AI Gateway** | `Skills` 是研发侧 Agent 技能版本库；`Users/Topics` 偏运营分析；`AI Gateway` 偏基础设施路由与限流 |
+
 ---
 
 ## 三、核心数据模型图解：Trace、Span、Generation、Score 是啥关系？
@@ -407,6 +418,10 @@ def run_booking_agent(
 ### Q6：Langfuse SDK v5 升级踩过什么坑？
 - **【参考答案】**：Langfuse v5 彻底切换到了 OpenTelemetry 架构，旧教程里的 `client.trace()` 和 v3 的 `start_as_current_span()` 在 v5 中均已废弃，必须改用 `client.start_as_current_observation(as_type="span", ...)` 和 `client.score_current_trace(...)`；环境变量也从旧版 `LANGFUSE_HOST` 统一成了 `LANGFUSE_BASE_URL`。
 - **【一句话结论】**：v5 用 `start_as_current_observation` + `score_current_trace` + `LANGFUSE_BASE_URL`。
+
+### Q7：怎么验证 LLM 裁判本身准不准？以及怎么对比两版 Prompt 的回归效果？
+- **【参考答案】**：这两个场景正好对应 Langfuse Evaluation 里的两块王牌能力：① 用 **Human annotation（人工标注队列）** 抽样几十条典型 Case 让测试/业务同学人工打分，和 DeepEval 自动打分算一致率（对齐校准裁判 Prompt）；② 把沉淀下来的黄金 Case 存进 **Datasets**，用 **Experiments** 分别跑 Prompt v1 和 v2，直接横向对比通过率、均分、P95 耗时和 Token 成本，有数据支撑再放行上线。
+- **【一句话结论】**：用 `Human annotation` 校准裁判准确度，用 `Datasets + Experiments` 做版本 A/B 回归放行。
 
 ---
 
