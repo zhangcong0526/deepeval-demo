@@ -1,0 +1,25 @@
+[project]
+name = "deepeval-demo"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = 'LAPTOP-L9ST01G1\ZHANGCONG', email = "zhangcong0526@163.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "deepeval>=4.3.7",
+    "langfuse>=5.3.0",
+    "portalocker[win32]>=4.4.2",
+]
+
+[project.scripts]
+deepeval-demo = "deepeval_demo:main"
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_default_fixture_loop_scope = "function"

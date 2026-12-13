@@ -1,0 +1,418 @@
+# Langfuse 链路追踪与打分回传讲义（完整口播面试版）
+
+> **阅读说明**：这是一份**完全自包含**的讲义——本项目里关于 Langfuse 的完整源码（Agent 嵌套埋点 + 桥接回传 + 优雅降级）全部贴齐并加了逐行中文注释，**你只看这篇文档，不用翻源码，就能把 Langfuse 的基本盘、SDK v5 核心 API、瀑布图原理和面试追问全讲透**。
+
+---
+
+## 一、先讲清楚定位：有了 DeepEval，为什么还要接 Langfuse？
+
+面试官最爱问：“DeepEval 和 Langfuse 都是做大模型工程的，你俩放一起不是功能重叠吗？”
+
+直接甩出这句黄金口播：
+> **“完全不重叠，他俩是黄金搭档：DeepEval 是‘阅卷老师’（负责离线自动化测试、CI 门禁、算专业指标），Langfuse 是‘行车记录仪 + 历史成绩单’（负责全链路可观测性、耗时瀑布图、Token 成本统计、以及长期版本对比）。而且 Langfuse 是 MIT 开源的，企业生产环境可以直接内网私有化部署，数据不出域。”**
+
+### 两者端到端协作时序图
+
+```mermaid
+sequenceDiagram
+    participant P as Pytest 测试用例
+    participant A as Mock Agent (@langfuse_observe)
+    participant T as 业务工具 (@langfuse_observe)
+    participant D as DeepEval + DeepSeek裁判
+    participant L as Langfuse 服务端 (Cloud / 内网 Docker)
+
+    P->>A: 1. 调用 run_booking_agent(user_input)
+    A->>L: 2. 开启父 Span (as_type="agent")，自动生成唯一 trace_id
+    A->>A: 3. register_current_trace() 把 trace_id 绑定到当前用例名
+    A->>T: 4. 调用 check_technician_slot() 与 create_appointment()
+    T->>L: 5. 自动嵌套上报子 Span (as_type="tool")，记录入参/出参/耗时
+    A-->>P: 6. 返回 actual_output 与 tools_called
+    P->>D: 7. assert_test() 计算 ToolCorrectness / TaskCompletion 分数与中文理由
+    D-->>P: 8. 返回 score + reason
+    P->>L: 9. pytest_sessionfinish 按 trace_id 调用 create_score() 挂回分数
+    P->>L: 10. client.flush() 强刷后台异步队列，确保进程退出前数据不丢
+```
+
+---
+
+## 二、Langfuse 平台基本盘全景图（面试必知）
+
+打开 Langfuse 左侧菜单栏，其实就围绕 **4 大支柱** 运转，面试官问“你们用 Langfuse 都看什么”，按这 4 块答滴水不漏：
+
+```mermaid
+flowchart TD
+    LF["Langfuse 四大核心支柱"]
+    LF --> P1["1. Observability 可观测性"]
+    LF --> P2["2. Evaluation 评测与打分"]
+    LF --> P3["3. Context / Prompt 管理"]
+    LF --> P4["4. Metrics & Dashboards 监控看板"]
+
+    P1 --> P1a["Tracing: 单次请求完整树状瀑布图 (Trace -> Span -> Generation)"]
+    P1 --> P1b["Sessions: 把多轮对话的多次 Trace 串成同一个会话"]
+    P1 --> P1c["Users: 按终端用户维度统计调用量、报错率与费用"]
+
+    P2 --> P2a["Scores: 接收外部框架 (如 DeepEval) 或人工回传的打分与理由"]
+    P2 --> P2b["Datasets & Experiments: 管理回归数据集，对比 v1/v2 Prompt 效果"]
+    P2 --> P2c["Human Annotation / LLM-as-a-Judge: 人工标注队列与在线自动评估"]
+
+    P3 --> P3a["Prompts: 提示词版本管理、灰度发布、不用发代码即可热更新"]
+    P3 --> P3b["Playground: 在线调试不同模型与 Prompt 对比"]
+
+    P4 --> P4a["Agent Dashboard: 自动统计工具调用频次、工具报错率与耗时"]
+    P4 --> P4b["Cost & Latency Dashboard: 监控 Token 消耗金额、P95/P99 首字延迟"]
+```
+
+---
+
+## 三、核心数据模型图解：Trace、Span、Generation、Score 是啥关系？
+
+面试被问到 Langfuse 数据模型，脑子里直接浮现这张树状图：
+
+```mermaid
+flowchart TD
+    TR["Trace (整次请求总流水号: trace_id)"]
+    TR --> S1["父 Span: run_booking_agent (as_type='agent')"]
+    S1 --> S2["子 Span 1: check_technician_slot (as_type='tool')"]
+    S1 --> S3["子 Span 2: create_appointment (as_type='tool')"]
+    S1 --> G1["子 Generation (真实业务中调用 LLM 的节点，自动计 Token 与费用)"]
+    TR -.-> SC1["Score 1: Tool Correctness = 1.0"]
+    TR -.-> SC2["Score 2: Task Completion = 1.0 (comment=中文裁判理由)"]
+```
+
+- **Trace（链路）**：一次完整的用户请求（好比快递总运单号），拥有全局唯一的 `trace_id`。
+- **Span（跨度/节点）**：请求里的一个具体执行步骤（比如 Agent 调度、工具调用、RAG 检索）。函数嵌套调用时，Langfuse 基于 OpenTelemetry 自动把它们画成**耗时瀑布图**。
+- **Generation（生成节点）**：专门用来记录大模型 API 调用的特殊 Span，除了输入输出和耗时，还会自动统计 `prompt_tokens`、`completion_tokens` 和美元成本。
+- **Score（打分）**：贴在某条 `trace_id`（或某个具体 `observation_id`）上的评估结果，包含指标名 `name`、分值 `value` 和文字理由 `comment`。
+
+---
+
+## 四、接入配置：3 个环境变量与常见坑
+
+在 `.env` 里配好这 3 行，Langfuse Python SDK v5 启动时会自动读取：
+
+```dotenv
+# 1. 项目公钥：告诉 SDK 数据上报到哪个 Project
+LANGFUSE_PUBLIC_KEY=pk-lf-你的公钥
+
+# 2. 项目私钥：接口鉴权用，创建时只显示一次，严禁提交到 Git
+LANGFUSE_SECRET_KEY=sk-lf-你的私钥
+
+# 3. 服务端地址（注意区分地区与私有部署！）
+#    - 欧洲云端: https://cloud.langfuse.com
+#    - 美国云端: https://us.cloud.langfuse.com
+#    - 企业内网 Docker 部署: http://你的内网IP:3000
+LANGFUSE_BASE_URL=https://cloud.langfuse.com
+```
+
+> **版本避坑提醒（面试加分！）**：Langfuse SDK **v5** 底层全面转向了 OpenTelemetry：
+> - 环境变量从旧版 `LANGFUSE_HOST` 统一为 `LANGFUSE_BASE_URL`；
+> - 写法从旧版 `client.trace()` / v3 的 `start_as_current_span()` 升级为 `client.start_as_current_observation(as_type="span", ...)` 和 `client.score_current_trace(...)`。
+
+---
+
+## 五、完整核心代码 + 逐行中文注释（不用翻源码，直接看懂）
+
+本项目一共只有两个文件涉及 Langfuse：**`langfuse_bridge.py`（桥接与打分回传）** 和 **`mock_agent.py`（嵌套子 Span 埋点）**。
+
+### 1. 桥接层完整代码（`src/deepeval_demo/langfuse_bridge.py`）
+
+这段代码干了 3 件非常漂亮的工程设计：
+1. **优雅降级**：没装 `langfuse` 或没配 Key 时自动空转，绝不阻断本地测试；
+2. **`trace_id` 精准绑定**：把 Agent 运行时产生的 `trace_id` 记下来，等 DeepEval 算完分再挂回同一条瀑布图；
+3. **双模式兜底 + `flush()`**：有嵌套 Trace 就直接 `create_score` 挂载；纯 RAG 用例没走 Agent，就自动新建一条 Trace 再打分；最后强刷队列防丢数。
+
+```python
+import os
+from typing import Callable, Dict, Optional, TypeVar
+
+from deepeval.evaluate.types import TestResult
+
+F = TypeVar("F", bound=Callable)
+
+# 内存映射表：{ "test_agent_booking_pass": "6b2c...trace_id..." }
+# 用来把“Agent 执行阶段产生的 trace_id”和“测试结束阶段 DeepEval 算出的分数”关联起来
+_CASE_TRACE_IDS: Dict[str, str] = {}
+
+
+def is_langfuse_configured() -> bool:
+    """检查环境变量里是否同时配了公钥和私钥；没配就优雅跳过，不影响本地跑测试。"""
+    return bool(
+        os.environ.get("LANGFUSE_PUBLIC_KEY")
+        and os.environ.get("LANGFUSE_SECRET_KEY")
+    )
+
+
+def _current_pytest_name() -> Optional[str]:
+    """
+    从 Pytest 自动注入的环境变量 PYTEST_CURRENT_TEST 中提取当前测试函数名。
+    例如 'tests/test_agent_booking.py::test_agent_booking_pass (call)'
+    提取后得到 'test_agent_booking_pass'。
+    """
+    current = os.environ.get("PYTEST_CURRENT_TEST", "")
+    if "::" not in current:
+        return None
+    return current.split("::")[-1].split(" ")[0]
+
+
+def langfuse_observe(as_type: str = "span", name: Optional[str] = None):
+    """
+    对 Langfuse 官方 @observe 装饰器的安全封装：
+    - as_type 可选: "agent" / "tool" / "generation" / "retriever" / "span"
+    - 如果运行环境没装 langfuse 包，自动退化为透传装饰器（原函数原样返回），零侵入！
+    """
+    try:
+        from langfuse import observe as _lf_observe  # type: ignore[import-not-found]
+    except ImportError:
+        return lambda func: func
+
+    return _lf_observe(as_type=as_type, name=name)
+
+
+def register_current_trace() -> Optional[str]:
+    """
+    在 @langfuse_observe(as_type="agent") 函数内部调用：
+    取出当前正在执行的 Langfuse trace_id，登记到 _CASE_TRACE_IDS 字典里。
+    """
+    if not is_langfuse_configured():
+        return None
+    try:
+        from langfuse import get_client  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+
+    # Langfuse v5 核心 API：获取当前 OpenTelemetry 上下文中的活跃 trace_id
+    trace_id = get_client().get_current_trace_id()
+    test_name = _current_pytest_name()
+    if trace_id and test_name:
+        _CASE_TRACE_IDS[test_name] = trace_id
+    return trace_id
+
+
+def push_result_to_langfuse(result: TestResult) -> Optional[str]:
+    """
+    在 pytest_sessionfinish 中被调用，把 DeepEval 的测试结果和得分同步到 Langfuse。
+    """
+    if not is_langfuse_configured():
+        return None
+
+    try:
+        from langfuse import get_client  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+
+    client = get_client()
+
+    # 情况 A：Agent / 多轮用例，执行时已经生成了带子 Span 瀑布图的 trace_id
+    existing_trace_id = _CASE_TRACE_IDS.get(result.name)
+    if existing_trace_id:
+        for metric in result.metrics_data or []:
+            if metric.score is None:
+                continue
+            # 直接把 DeepEval 的每个指标分数和中文理由，挂回到原来的 trace_id 上！
+            client.create_score(
+                trace_id=existing_trace_id,
+                name=metric.name,            # 例如 "Tool Correctness" / "Task Completion"
+                value=float(metric.score),   # 0.0 ~ 1.0 浮点得分
+                comment=metric.reason or "", # DeepSeek 输出的中文裁判理由
+            )
+        # 【必写！】强制刷出后台异步发送队列，防止 Pytest 进程退出导致数据丢失
+        client.flush()
+        return existing_trace_id
+
+    # 情况 B：纯 RAG 用例（没有经过 mock_agent），直接用 v5 API 新建一条 Trace 并打分
+    with client.start_as_current_observation(
+        as_type="span",
+        name=f"deepeval:{result.name}",
+        input=result.input,
+        output=result.actual_output,
+    ) as span:
+        for metric in result.metrics_data or []:
+            if metric.score is None:
+                continue
+            # 在上下文管理器内直接给当前 Trace 打分
+            client.score_current_trace(
+                name=metric.name,
+                value=float(metric.score),
+                comment=metric.reason or "",
+            )
+        trace_id = span.trace_id
+
+    client.flush()
+    return trace_id
+```
+
+---
+
+### 2. Agent 嵌套子 Span 埋点完整代码（`src/deepeval_demo/mock_agent.py`）
+
+看下面这段代码你就能明白：**怎么用最少的代码，在 Langfuse 里画出“父节点 Agent → 多个子节点 Tool”的耗时瀑布图**。
+
+```python
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional
+
+from deepeval.test_case import ToolCall, Turn
+from deepeval.tracing import observe, update_current_span
+
+from deepeval_demo.langfuse_bridge import langfuse_observe, register_current_trace
+
+
+@dataclass
+class AgentRunResult:
+    """封装 Agent 的最终回复和实际调用的工具清单，供 DeepEval 断言使用。"""
+
+    actual_output: str
+    tools_called: List[ToolCall]
+
+
+# ---------- 下面 5 个是业务工具，每个都标为 as_type="tool" ----------
+# 当它们在 run_booking_agent 内部被调用时，Langfuse 会自动把它们嵌套为子 Span！
+
+@langfuse_observe(as_type="tool")
+@observe(type="tool")
+def check_technician_slot(date: str, time: str) -> Dict[str, Any]:
+    """工具 1：查询工程师排班空档"""
+    return {"available": True, "date": date, "time": time, "engineer": "李工"}
+
+
+@langfuse_observe(as_type="tool")
+@observe(type="tool")
+def create_appointment(
+    device: str, date: str, time: str, contact: str, phone: str
+) -> Dict[str, Any]:
+    """工具 2：创建上门检修预约单"""
+    return {
+        "status": "confirmed",
+        "order_id": "ORD-9528",
+        "device": device,
+        "date": date,
+        "time": time,
+        "contact": contact,
+        "phone": phone,
+    }
+
+
+@langfuse_observe(as_type="tool")
+@observe(type="tool")
+def cancel_appointment(order_id: str) -> Dict[str, Any]:
+    """工具 3：取消预约单"""
+    return {"status": "cancelled", "order_id": order_id}
+
+
+@langfuse_observe(as_type="tool")
+@observe(type="tool")
+def query_appointment(order_id: str) -> Dict[str, Any]:
+    """工具 4：查询预约单详情（只读）"""
+    return {"order_id": order_id, "device": "R33", "time": "明天 14:00"}
+
+
+@langfuse_observe(as_type="tool")
+@observe(type="tool")
+def reschedule_appointment(order_id: str, time: str) -> Dict[str, Any]:
+    """工具 5：修改预约时间（写入）"""
+    return {"status": "rescheduled", "order_id": order_id, "time": time}
+
+
+# ---------- 父节点：Agent 入口，标为 as_type="agent" ----------
+
+@langfuse_observe(as_type="agent")
+@observe(type="agent")
+def run_booking_agent(
+    user_input: str,
+    simulate_bug: Optional[str] = None,
+) -> AgentRunResult:
+    """
+    Mock R33 售后预约 Agent：
+    - 正常调用不花业务模型 API 费用，但完整复现了工具调用与嵌套链路追踪；
+    - simulate_bug="wrong_order_id"  -> 模拟参数解析错位（ORD-9527 传成 ORD-9526）
+    - simulate_bug="skip_write_tool" -> 模拟只查不改（漏调写入工具却口头确认成功）
+    """
+    # 第 1 步：把当前父 Span 的 trace_id 登记下来，方便稍后挂载 DeepEval 打分
+    register_current_trace()
+    tools_called: List[ToolCall] = []
+
+    if "预约" in user_input and "取消" not in user_input:
+        # 子 Span 1：查排班
+        slot_args = {"date": "2026-12-14", "time": "14:00"}
+        check_technician_slot(**slot_args)
+        tools_called.append(ToolCall(name="check_technician_slot", input_parameters=slot_args))
+
+        # 子 Span 2：建预约单
+        appt_args = {
+            "device": "R33",
+            "date": "2026-12-14",
+            "time": "14:00",
+            "contact": "张三",
+            "phone": "13800138000",
+        }
+        create_appointment(**appt_args)
+        tools_called.append(ToolCall(name="create_appointment", input_parameters=appt_args))
+        output = "已为您预约 2026-12-14 14:00 的 R33 充电桩上门检修服务，联系人张三（13800138000），工程师将准时上门。"
+
+    elif "取消" in user_input:
+        # 故意注入 Bug：用户说 ORD-9527，Bug 模式下传成 ORD-9526
+        order_id = "ORD-9526" if simulate_bug == "wrong_order_id" else "ORD-9527"
+        cancel_appointment(order_id=order_id)
+        tools_called.append(
+            ToolCall(name="cancel_appointment", input_parameters={"order_id": order_id})
+        )
+        output = "已为您取消订单 ORD-9527 的上门预约。"
+
+    elif "改约" in user_input:
+        # 先查订单
+        query_appointment(order_id="ORD-9527")
+        tools_called.append(
+            ToolCall(name="query_appointment", input_parameters={"order_id": "ORD-9527"})
+        )
+        # 故意注入 Bug：skip_write_tool 模式下跳过真正的改约写入工具，但依然口头回复“已改约”
+        if simulate_bug != "skip_write_tool":
+            reschedule_args = {"order_id": "ORD-9527", "time": "后天 10:00"}
+            reschedule_appointment(**reschedule_args)
+            tools_called.append(
+                ToolCall(name="reschedule_appointment", input_parameters=reschedule_args)
+            )
+        output = "好的，已为您将订单 ORD-9527 改约到后天上午 10 点。"
+
+    else:
+        output = "请问您需要办理预约、改约还是取消订单？"
+
+    update_current_span(input=user_input, output=output)
+    return AgentRunResult(actual_output=output, tools_called=tools_called)
+```
+
+---
+
+## 六、面试高频问题与参考答案（直接背）
+
+### Q1：有了 DeepEval，为什么还要接入 Langfuse？两者定位有什么区别？
+- **【参考答案】**：两者是互补的黄金搭档，完全不重叠。DeepEval 专注**离线评测与 CI 门禁**（算幻觉、工具参数、多轮记忆等专业指标），跑完 Pytest 就结束；Langfuse 专注**全链路可观测性与长期历史看板**（记录每次请求的树状耗时瀑布图、Token 成本、历史分数曲线），两者结合才是完整的 LLMOps 体系。
+- **【一句话结论】**：DeepEval 当“阅卷老师”把关质量，Langfuse 当“行车记录仪 + 成绩单”追踪链路与趋势。
+
+### Q2：接了 Langfuse 会不会拖慢线上接口响应时间？
+- **【参考答案】**：不会。Langfuse SDK 底层基于 OpenTelemetry 异步批处理队列，完全不阻塞业务主线程，由后台线程定期批量上报；只有在 Pytest 这类跑完即退出的短生命周期脚本里，才需要在末尾显式调用 `client.flush()`，把内存队列里剩余的 Trace 和 Score 强刷出去防止丢数。
+- **【一句话结论】**：线上异步批量上报零阻塞，短脚本末尾必须 `client.flush()` 防丢数。
+
+### Q3：如何把 DeepEval 事后算出的分数，精准挂回到 Agent 执行时的那条瀑布图上？
+- **【参考答案】**：分三步实现：① 给 Agent 入口加 `@langfuse_observe(as_type="agent")`，给每个工具加 `@langfuse_observe(as_type="tool")`，自动形成嵌套子 Span 瀑布图；② 在 Agent 运行期间调用 `get_client().get_current_trace_id()` 拿到当前活跃 `trace_id`，绑定到当前 Pytest 用例名；③ 测试结束后在 `pytest_sessionfinish` 里按该 `trace_id` 调用 `client.create_score(...)` 把分数和中文理由挂回同一条 Trace。
+- **【一句话结论】**：执行期登记 `trace_id`，评测后按 `trace_id` 调用 `create_score()` 精准回挂。
+
+### Q4：企业数据保密不能传海外云，Langfuse 怎么落地？
+- **【参考答案】**：Langfuse 是 MIT 协议完全开源的。Demo 阶段用 Langfuse Cloud 免费 Hobby 版快速验通；企业生产直接用官方 `docker compose` 或 Helm Chart **私有化部署在公司内网**。业务代码一行不用改，只需把 `.env` 里的 `LANGFUSE_BASE_URL` 改成内网地址（如 `http://langfuse.internal:3000`）即可。
+- **【一句话结论】**：MIT 开源可内网 Docker/K8s 私有部署，切换环境只改 `.env` 一行 URL。
+
+### Q5：线上真实流量怎么用 Langfuse + DeepEval 形成持续优化闭环？
+- **【参考答案】**：经典 4 步 LLMOps 闭环：① 线上请求用 Langfuse `@observe` 全量记录 Trace 瀑布图；② 定时任务按采样率或差评标签拉取线上异常 Trace；③ 喂给 DeepEval 跑 `Faithfulness` / `GEval` / `ToolCorrectness` 离线打分，并回写到 Langfuse；④ 把抓出来的典型 Bad Case 沉淀成 **Golden Dataset**，合入 `tests/` 回归集防止复发。
+- **【一句话结论】**：线上录 Trace → 离线跑 DeepEval 打分回传 → Bad Case 沉淀进回归集。
+
+### Q6：Langfuse SDK v5 升级踩过什么坑？
+- **【参考答案】**：Langfuse v5 彻底切换到了 OpenTelemetry 架构，旧教程里的 `client.trace()` 和 v3 的 `start_as_current_span()` 在 v5 中均已废弃，必须改用 `client.start_as_current_observation(as_type="span", ...)` 和 `client.score_current_trace(...)`；环境变量也从旧版 `LANGFUSE_HOST` 统一成了 `LANGFUSE_BASE_URL`。
+- **【一句话结论】**：v5 用 `start_as_current_observation` + `score_current_trace` + `LANGFUSE_BASE_URL`。
+
+---
+
+## 七、收官总结结论（面试 1 分钟总结口播稿）
+
+> “总结一下我们接入 Langfuse 的核心结论：
+> 1. **零侵入埋点**：通过封装 `@langfuse_observe(as_type="agent"/"tool")`，既在 Langfuse 里自动生成了 Agent → Tool 的嵌套耗时瀑布图，又做了未配置 Key 时的优雅降级，不影响本地离线跑测；
+> 2. **打分精准回挂**：通过 `get_current_trace_id()` + `create_score()` 把 DeepEval 算出的分值和中文理由直接贴回同一条瀑布图 Trace，末尾用 `flush()` 保证短脚本不丢数；
+> 3. **可演示、可落地**：面试演示时 30 秒就能在 Tracing 看清工具入参 Bug 瀑布图、在 Scores 看清指标全局表现；上生产时改一行 `LANGFUSE_BASE_URL` 即可无缝切换企业内网私有化部署。”
