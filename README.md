@@ -3,8 +3,9 @@
 本项目基于 `uv` + `DeepEval` + `DeepSeek` + `Langfuse`，覆盖 **RAG 防幻觉**、**Agent 工具调用抓 Bug**、**多轮对话记忆** 三大核心评测场景，运行后自动生成**本地中文 HTML 报告**，并可选同步到 **Langfuse 嵌套瀑布图看板**。
 
 > 配套面试讲义（口播大白话 + 图解）：
-> - [DeepEval 接入与核心参数讲义](docs/deepeval_guide.md)
-> - [Langfuse 链路追踪与打分回传讲义](docs/langfuse_guide.md)
+> - [AI 应用测试面试 10 分钟速背精华版（考前冲刺推荐）](docs/interview_cheatsheet.md)
+> - [DeepEval 接入与核心参数讲义（完整代码版）](docs/deepeval_guide.md)
+> - [Langfuse 链路追踪与打分回传讲义（完整代码版）](docs/langfuse_guide.md)
 
 ---
 
