@@ -134,7 +134,14 @@ if existing_trace_id:
 
 ---
 
-## 六、AI 测试必懂菜单速查 & 30 秒现场演示话术
+## 六、Langfuse 全篇 1 分钟速记卡（考前扫一眼就能答）
 
-- **AI 测试必看 4 块菜单**：① **Tracing（追踪）& Scores（分数）**看瀑布图与中文打分；② **Datasets（数据集）& Experiments（实验）**存错题做版本 A/B 回归；③ **Human annotation（人工注释）**抽检校准裁判；④ **Evaluators（在线评估）**对线上 10% 真实流量实时抽检（其余如 `Skills`、`AI Gateway`、`Users` 偏研发/运维/运营，了解即可）。
-- **30 秒演示话术**：“点开 **Tracing** 里的 `run_booking_agent` 反例，能看到入参 `skip_write_tool` 只调了查询工具没调改约接口，顶部直接挂着 DeepEval 回传的 `0.50` 和 `0.60` 分；再切到 **Scores**，全部 7 条用例的得分和中文理由一目了然，点低分还能直接下钻回多轮失忆现场。”
+- **1. 定位与价值**：AI 应用的“行车记录仪 + 历史成绩单”，专治线上客诉难还原、接口慢找不到瓶颈、Token 费用黑盒；和 DeepEval（阅卷老师）互补。
+- **2. 4 个核心概念**：一次请求 = 1 条 `Trace`（总运单号 `trace_id`），里面嵌套每个步骤 `Span`（画瀑布图）和大模型计费节点 `Generation`，事后贴上去的分数叫 `Score`。
+- **3. 接入 4 步与防坑**：装 `langfuse` → `.env` 配 3 行（`LANGFUSE_BASE_URL`）→ 函数加 `@observe` 并记下 `trace_id` → 评测完按 `trace_id` 调 `create_score()` 挂分，**短脚本末尾必调 `flush()` 防丢数**。
+- **4. AI 测试必看 4 块菜单**：
+  - `Tracing`（追踪）& `Scores`（分数）：看瀑布图查错入参、看中文扣分理由；
+  - `Datasets`（数据集）& `Experiments`（实验）：存线上错题，跑新旧提示词 A/B 回归对比；
+  - `Human annotation`（人工注释）：抽检争议题人工盲标，校准大模型裁判准不准；
+  - `Evaluators`（在线评估）：给线上真实流量配实时抽检规则。
+- **5. 选型对比与 30 秒演示**：**vs LangSmith** 记住“Langfuse 开源免费、可 Docker 内网部署数据不出域、不绑定 LangChain”；**现场演示**先在 `Tracing` 点开 `run_booking_agent` 反例看 `skip_write_tool` 轨迹与顶部回挂的 `0.50 / 0.60` 分，再切 `Scores` 看全量中文理由并点 `0.30` 低分下钻多轮失忆现场。
