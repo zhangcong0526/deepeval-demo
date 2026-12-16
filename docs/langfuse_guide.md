@@ -79,7 +79,13 @@ sequenceDiagram
 
 ---
 
-## 四、结合 Demo 源码：怎么接入与打通（v5 核心代码）
+## 四、结合 Demo 源码：怎么接入与打通（4 步搞定 + 核心代码）
+
+**接入步骤总览（从 0 到 1 只要 4 步）**：
+- **第 1 步（装依赖）**：执行 `uv add langfuse`（本项目已写入 `pyproject.toml`，直接 `uv sync` 即可装齐）。
+- **第 2 步（拿钥匙填 `.env`）**：登录 Langfuse 控制台 → `Settings → API Keys → Create new API keys` → 点 `Copy .env`，把 3 行配置粘进项目根目录 `.env`。
+- **第 3 步（代码埋点 + 挂分）**：给 Agent 和工具加上 `@langfuse_observe` 画瀑布图并登记 `trace_id`；测试结束后按同一 `trace_id` 调 `create_score()` 挂回 DeepEval 分数，末尾调 `flush()` 强刷队列。
+- **第 4 步（运行验货）**：敲 `uv run deepeval test run tests/`，看到终端打印 `Langfuse 已同步 7 条评测记录与打分`，打开看板 **Tracing（追踪）** 和 **Scores（分数）** 即可验货。
 
 1. **只需 3 行 `.env` 配置**（SDK v5 已废弃旧版 `LANGFUSE_HOST`，统一用 `LANGFUSE_BASE_URL`）：
 ```dotenv
