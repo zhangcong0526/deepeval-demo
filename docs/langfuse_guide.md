@@ -112,10 +112,10 @@ Trace: run_booking_agent  (trace_id: 9f4a...c1e2)
 
 | 重要度 | 菜单 | AI 测试怎么用 / 面试怎么答 |
 | :--- | :--- | :--- |
-| **核心必懂（主战场）** | **Tracing / Scores** | 已实操跑通：Tracing 看嵌套子 Span 瀑布图与工具入参，Scores 看所有中文打分与低分下钻 |
-| | **Datasets / Experiments** | **版本回归核心**：把线上 Bad Case 存进 `Datasets`（黄金测试集），用 `Experiments` 跑 Prompt v1 vs v2 做 A/B 对比（比均分、延迟、费用），拿数据决定能否上线 |
-| | **Human annotation** | **校准裁判核心**：抽样争议 Trace 让测试/业务人工盲标，算人机一致率，反向校准 LLM 裁判准不准 |
-| | **Evaluators** | 在线实时抽检（如对线上 10% 真实流量自动跑质检），与本地 DeepEval 离线门禁形成前后双保险 |
+| **核心必懂（主战场）** | **Tracing（追踪） / Scores（分数）** | 已实操跑通：Tracing 看嵌套子 Span 瀑布图与工具入参，Scores 看所有中文打分与低分下钻 |
+| | **Datasets（数据集） / Experiments（实验）** | **版本回归核心**：把线上错题存进 `Datasets`（黄金测试集），用 `Experiments` 跑提示词 v1 vs v2 做 A/B 对比（比均分、延迟、费用），拿数据决定能否上线 |
+| | **Human annotation（人工注释）** | **校准裁判核心**：抽样争议记录让测试/业务人工盲标，算人机一致率，反向校准大模型裁判准不准 |
+| | **Evaluators（评估人员/在线评估）** | 在线实时抽检（如对线上 10% 真实流量自动跑质检），与本地 DeepEval 离线门禁形成前后双保险 |
 | **了解即可** | **Sessions / Prompts / Playground / Dashboards** | `Sessions` 串多轮聊天；`Prompts` 核对线上生效版本；`Playground` 复现 Bug；`Dashboards` 盯 P95 延迟与费用 |
 | **不必深挖** | **Skills / Users / Topics / AI Gateway** | 偏研发技能库、运营分析与运维网关，AI 测试了解概念即可 |
 
@@ -129,7 +129,7 @@ Trace: run_booking_agent  (trace_id: 9f4a...c1e2)
    > 执行期用 `get_current_trace_id()` 把当前瀑布图的 `trace_id` 记下来并绑定用例名；测试结束后按该 `trace_id` 调用 `client.create_score()` 回挂分数和中文理由，保证瀑布图与评分在同一条 Trace 里。
 3. **企业数据保密不能传海外云怎么落地？**
    > Langfuse 是 MIT 开源的，Demo 用免费云端版，生产直接用 Docker / K8s 内网私有化部署，只改 `.env` 里一行 `LANGFUSE_BASE_URL` 即可，业务代码零改动。
-4. **线上真实流量怎么用 Langfuse + DeepEval 形成 LLMOps 闭环？**
-   > 4 步闭环：① 线上 `@observe` 全量录 Trace 瀑布图 → ② 定时拉取慢请求/差评对话 → ③ 喂给 DeepEval 离线打分并用 `create_score()` 写回 Langfuse → ④ 把典型 Bad Case 沉淀进 Golden Dataset 合入 CI 回归集。
+4. **线上真实流量怎么用 Langfuse + DeepEval 形成持续优化闭环（LLMOps）？**
+   > 4 步闭环：① 线上 `@observe` 全量录 Trace 瀑布图 → ② 定时拉取慢请求/差评对话 → ③ 喂给 DeepEval 离线打分并用 `create_score()` 写回 Langfuse → ④ 把典型错题沉淀进黄金回归题库（Golden Dataset），合入发版流水线防复发。
 5. **怎么用 30 秒向面试官现场演示 Langfuse 看板？**
    > ① 打开 **Tracing** 点开一条 `run_booking_agent` 反例（如 `skip_write_tool`），展示入参/出参、只调了 `query_appointment` 的工具轨迹以及顶部回挂的 `Tool Correctness 0.50` / `Task Completion 0.60`；② 打开 **Scores** 展示全部 7 条用例的中文评语列表，并点击一条 `0.30` 低分直接下钻回多轮失忆现场。
